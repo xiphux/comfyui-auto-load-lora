@@ -94,19 +94,23 @@ workflows exported from ComfyUI already contain them. To build one by hand:
 
 ## Development
 
-Uses [uv](https://docs.astral.sh/uv/). The node has no runtime dependencies; pytest and
-ruff are dev-only.
+Uses [uv](https://docs.astral.sh/uv/). The node has no runtime dependencies; everything
+uv installs is for development. The commit hooks also need
+[gitleaks](https://github.com/gitleaks/gitleaks#installing).
 
 ```sh
 uv sync                 # create .venv with the dev tools
+uv run prek install     # commit hooks, once per clone
 uv run pytest           # tests
 uv run ruff check .     # lint
 uv run ruff format .    # format
+uv run mypy             # types
+uv run deptry .         # undeclared and unused dependencies
 ```
 
-CI (`.github/workflows/ci.yml`) runs ruff, a JavaScript syntax check, and actionlint
-and zizmor over the workflows, all in one `checks` job, and the tests on Python 3.10
-and 3.14. Renovate
+CI (`.github/workflows/ci.yml`) runs gitleaks, the commit hooks, mypy, deptry, a
+JavaScript syntax check, and actionlint and zizmor over the workflows, all in one `checks`
+job, and the tests on Python 3.10 and the version in `.python-version`. Renovate
 (`.github/renovate.json5`, extending the shared
 [`xiphux/renovate-config`](https://github.com/xiphux/renovate-config) presets) keeps
 `uv.lock` and the pinned actions current on a weekly timetable, in groups, auto-merging

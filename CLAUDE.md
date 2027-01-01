@@ -19,9 +19,10 @@ behavior and usage.
 
 ## Commands
 
-- Setup: `uv sync`
+- Setup: `uv sync`, then `uv run prek install` for the commit hooks (needs `gitleaks` on PATH)
 - Tests: `uv run pytest`
 - Lint/format: `uv run ruff check .` and `uv run ruff format .` (CI enforces both)
+- Types and dependencies: `uv run mypy` (strict, over `src` and `tests`) and `uv run deptry .`
 - After editing dev dependencies in pyproject.toml, run `uv lock` (CI uses `uv sync --locked`)
 - Keep `[project].dependencies` empty unless a runtime dependency is truly needed; ComfyUI-Manager installs from it
 
@@ -36,4 +37,5 @@ behavior and usage.
   custom server routes.
 - Never commit `*.safetensors` or other model files, or `.env`.
 - Use fictional names in tests and docs, not real people.
-- Reference ComfyUI checkout for API lookups: `~/code/ComfyUI` (not the user's runtime install).
+- Look up ComfyUI's APIs in its source, https://github.com/comfyanonymous/ComfyUI, not in the
+  user's runtime install.

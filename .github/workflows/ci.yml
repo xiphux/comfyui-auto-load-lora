@@ -1,4 +1,4 @@
-# CI: lint and the workflow linters (one `checks` job), and tests.
+# CI: everything that needs no matrix (one `checks` job), and tests.
 #
 # Triggers:
 #   - Pushes to `main`, so direct commits there are checked.
@@ -13,9 +13,10 @@ on:
     branches: [main]
   pull_request:
 
-# One run per ref; a newer push cancels the older run.
+# A newer push to a pull request cancels the older run. Runs on main finish, so
+# that each commit there has a result.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 # Nothing here writes to the repository.
@@ -26,16 +27,14 @@ permissions:
 # default is 6 hours, which is how long a hang would otherwise hold a runner
 # (and a Renovate PR's verdict).
 jobs:
-  # Lint, and the workflow linters, in one job. Each took around ten seconds,
-  # and billing rounds every job up to a whole minute, so as two jobs they
-  # billed two minutes a run for well under one of work. Minutes are free on a
-  # public repository; this keeps it in line with the private ones, where they
-  # are not. The install it needs is two dev tools out of the uv cache, a few
-  # seconds, so folding costs the workflow linters nothing.
+  # One job for the secret scan, the workflow linters and the static checks.
+  # Each takes seconds, less than a job of its own takes to start.
   #
   # Every check step after the first runs under `!cancelled()`, so one tool's
-  # findings never hide another's for a whole run. The workflow linters need
-  # no install, so they still report when it fails.
+  # findings never hide another's for a whole run.
+  #
+  # There is no dependency audit: the node ships no dependencies, and uv.lock
+  # holds only development tools, which Dependabot's alerts cover.
   #
   # Branch protection requires it by this `name:`; renaming it means updating
   # the required check too.
@@ -47,30 +46,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # gitleaks scans the whole history.
+          fetch-depth: 0
 
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: true
-
-      # --locked, not --frozen: fail if uv.lock no longer matches
-      # pyproject.toml, so a hand edit committed without `uv lock` is caught.
-      - name: Install dependencies
-        run: uv sync --locked
-
-      - name: ruff check
-        run: uv run --frozen ruff check --output-format=github .
-
-      - name: ruff format
-        if: ${{ !cancelled() }}
-        run: uv run --frozen ruff format --check .
-
-      # The frontend has no test suite; at least catch syntax errors. Copied to
-      # .mjs so Node parses it as an ES module regardless of its version.
-      - name: JavaScript syntax
-        if: ${{ !cancelled() }}
-        run: |
-          cp src/web/auto_lora.js "$RUNNER_TEMP/auto_lora.mjs"
-          node --check "$RUNNER_TEMP/auto_lora.mjs"
+      # What the commit hook does for staged changes. `--no-verify` skips the
+      # hook, and Renovate's commits never run it.
+      - name: gitleaks
+        uses: xiphux/workflows/gitleaks@d928829f9308a3fbfcc3e1abb0de8d3851993e37 # v1.3.0
 
       # The workflows themselves: actionlint for mistakes, shellcheck over
       # every `run:` included, and zizmor for security.
@@ -82,15 +64,49 @@ jobs:
         if: ${{ !cancelled() }}
         uses: xiphux/workflows/zizmor@d928829f9308a3fbfcc3e1abb0de8d3851993e37 # v1.3.0
 
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: ${{ !cancelled() }}
+        with:
+          enable-cache: true
+
+      # --locked, not --frozen: fail if uv.lock no longer matches
+      # pyproject.toml, so a hand edit committed without `uv lock` is caught.
+      - name: Install dependencies
+        if: ${{ !cancelled() }}
+        run: uv sync --locked
+
+      # The commit hooks: ruff, and the checks on files in general.
+      - name: prek
+        if: ${{ !cancelled() }}
+        run: uv run --frozen prek run --all-files --show-diff-on-failure
+
+      - name: mypy
+        if: ${{ !cancelled() }}
+        run: uv run --frozen mypy
+
+      # An import that is not declared would fail on a user's machine.
+      - name: deptry
+        if: ${{ !cancelled() }}
+        run: uv run --frozen deptry .
+
+      # The frontend has no test suite; at least catch syntax errors. Copied to
+      # .mjs so Node parses it as an ES module regardless of its version.
+      - name: JavaScript syntax
+        if: ${{ !cancelled() }}
+        run: |
+          cp src/web/auto_lora.js "$RUNNER_TEMP/auto_lora.mjs"
+          node --check "$RUNNER_TEMP/auto_lora.mjs"
+
   tests:
-    name: pytest (Python ${{ matrix.python-version }})
+    name: pytest (Python ${{ matrix.python }})
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        # The oldest version requires-python allows, and the newest.
-        python-version: ["3.10", "3.14"]
+        # The oldest version requires-python allows, and the newest, which
+        # .python-version names and Renovate moves.
+        python: ["3.10", newest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -99,7 +115,8 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
-          python-version: ${{ matrix.python-version }}
+          # Empty means the version in .python-version.
+          python-version: ${{ matrix.python != 'newest' && matrix.python || '' }}
 
       - name: Install dependencies
         run: uv sync --frozen
