@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import os
 from collections import OrderedDict
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -42,24 +43,38 @@ class ComfyBackend:
     def list_loras(self) -> list[str]:
         import folder_paths
 
-        return folder_paths.get_filename_list("loras")
+        names: list[str] = folder_paths.get_filename_list("loras")
+        return names
 
     def full_path(self, name: str) -> str | None:
         import folder_paths
 
-        return folder_paths.get_full_path("loras", name)
+        path: str | None = folder_paths.get_full_path("loras", name)
+        return path
 
     def load_file(self, path: str) -> tuple[Any, Any]:
         import comfy.utils
 
-        return comfy.utils.load_torch_file(path, safe_load=True, return_metadata=True)
+        loaded: tuple[Any, Any] = comfy.utils.load_torch_file(
+            path, safe_load=True, return_metadata=True
+        )
+        return loaded
 
-    def apply(self, model, clip, lora, strength_model, strength_clip, metadata):
+    def apply(
+        self,
+        model: Any,
+        clip: Any,
+        lora: Any,
+        strength_model: float,
+        strength_clip: float,
+        metadata: Any,
+    ) -> tuple[Any, Any]:
         import comfy.sd
 
-        return comfy.sd.load_lora_for_models(
+        patched: tuple[Any, Any] = comfy.sd.load_lora_for_models(
             model, clip, lora, strength_model, strength_clip, lora_metadata=metadata
         )
+        return patched
 
 
 def _normalize(name: str) -> str:
@@ -97,7 +112,7 @@ def resolve_lora_name(name: str, available: list[str]) -> str | None:
 class LoraCache:
     """Small LRU of loaded LoRA files, invalidated when the file changes on disk."""
 
-    def __init__(self, max_entries: int = DEFAULT_CACHE_SIZE):
+    def __init__(self, max_entries: int = DEFAULT_CACHE_SIZE) -> None:
         self.max_entries = max_entries
         self._entries: OrderedDict[str, tuple[tuple[float, int], Any, Any]] = OrderedDict()
 
@@ -106,7 +121,7 @@ class LoraCache:
         stat = os.stat(path)
         return (stat.st_mtime, stat.st_size)
 
-    def get(self, path: str, load_file) -> tuple[Any, Any]:
+    def get(self, path: str, load_file: Callable[[str], tuple[Any, Any]]) -> tuple[Any, Any]:
         signature = self._signature(path)
         entry = self._entries.get(path)
         if entry is not None and entry[0] == signature:

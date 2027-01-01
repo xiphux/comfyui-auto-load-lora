@@ -6,16 +6,23 @@ lazily by ``ComfyBackend`` and tests substitute a fake backend instead.
 
 import sys
 import types
+from typing import Any
 
 
 class _Recorder:
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         self.args = args
         self.kwargs = kwargs
 
 
-def _comfy_type(io_type):
+def _comfy_type(io_type: str) -> type:
     return type(io_type, (), {"io_type": io_type, "Input": _Recorder, "Output": _Recorder})
+
+
+def _module(name: str, **attributes: Any) -> types.ModuleType:
+    module = types.ModuleType(name)
+    vars(module).update(attributes)
+    return module
 
 
 class _ComfyNode:
@@ -23,31 +30,29 @@ class _ComfyNode:
 
 
 class _NodeOutput:
-    def __init__(self, *args, ui=None):
+    def __init__(self, *args: Any, ui: Any = None) -> None:
         self.args = args
         self.ui = ui
 
 
 class _ComfyExtension:
-    async def on_load(self):
+    async def on_load(self) -> None:
         pass
 
 
-def _install_comfy_api_stub():
-    io = types.ModuleType("comfy_api.latest.io")
-    io.ComfyNode = _ComfyNode
-    io.NodeOutput = _NodeOutput
-    io.Schema = _Recorder
-    io.Model = _comfy_type("MODEL")
-    io.Clip = _comfy_type("CLIP")
-    io.String = _comfy_type("STRING")
+def _install_comfy_api_stub() -> None:
+    io = _module(
+        "comfy_api.latest.io",
+        ComfyNode=_ComfyNode,
+        NodeOutput=_NodeOutput,
+        Schema=_Recorder,
+        Model=_comfy_type("MODEL"),
+        Clip=_comfy_type("CLIP"),
+        String=_comfy_type("STRING"),
+    )
 
-    latest = types.ModuleType("comfy_api.latest")
-    latest.io = io
-    latest.ComfyExtension = _ComfyExtension
-
-    comfy_api = types.ModuleType("comfy_api")
-    comfy_api.latest = latest
+    latest = _module("comfy_api.latest", io=io, ComfyExtension=_ComfyExtension)
+    comfy_api = _module("comfy_api", latest=latest)
 
     sys.modules.update(
         {"comfy_api": comfy_api, "comfy_api.latest": latest, "comfy_api.latest.io": io}

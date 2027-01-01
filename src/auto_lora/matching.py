@@ -113,7 +113,7 @@ def row_patterns(row: LoraRow) -> list[re.Pattern[str]]:
     return [p for p in (alias_pattern(a) for a in split_aliases(row.triggers)) if p]
 
 
-def find_matches(rows: list[LoraRow], prompt: str) -> tuple[list[Match], list[str]]:
+def find_matches(rows: list[LoraRow], prompt: str | None) -> tuple[list[Match], list[str]]:
     """Return the rows whose triggers appear in ``prompt``, plus any warnings.
 
     Disabled rows, rows without a LoRA, and rows without triggers never match.

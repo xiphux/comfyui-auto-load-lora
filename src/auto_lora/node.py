@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from comfy_api.latest import ComfyExtension, io
 
@@ -63,7 +64,7 @@ class AutoLoraLoader(io.ComfyNode):
         )
 
     @classmethod
-    def validate_inputs(cls, loras: str = "[]", **kwargs) -> bool | str:
+    def validate_inputs(cls, loras: str = "[]", **kwargs: Any) -> bool | str:
         try:
             parse_rows(loras)
         except RowsFormatError as err:
@@ -71,7 +72,7 @@ class AutoLoraLoader(io.ComfyNode):
         return True
 
     @classmethod
-    def execute(cls, model, text: str, loras: str, clip=None) -> io.NodeOutput:
+    def execute(cls, model: Any, text: str, loras: str, clip: Any = None) -> io.NodeOutput:
         rows = parse_rows(loras)
         matches, match_warnings = find_matches(rows, text)
         for warning in match_warnings:

@@ -20,6 +20,10 @@ DisplayName = "Auto LoRA Loader"
 # what ComfyUI provides, so [project].dependencies stays empty.
 [dependency-groups]
 dev = [
+  "deptry>=0.25.1",
+  "mypy>=2.3.0",
+  # Runs .pre-commit-config.yaml; a Rust reimplementation of pre-commit.
+  "prek>=0.5.5",
   "pytest>=9.1.1",
   "ruff>=0.16.9",
 ]
@@ -27,6 +31,38 @@ dev = [
 [tool.uv]
 # A ComfyUI node pack is loaded from custom_nodes/, not installed; don't build it.
 package = false
+# A cooldown on everything uv resolves, indirect dependencies included: a
+# version younger than this is never chosen. Renovate's own wait covers only
+# the packages it proposes, not what they pull in. Keep it no longer than
+# Renovate's shortest wait (3 days, in the shared preset), or its pull requests
+# cannot resolve. For an urgent security fix, give the package a shorter window
+# in `exclude-newer-package`, and remove it once the version is old enough.
+exclude-newer = "3 days"
+
+[tool.deptry.per_rule_ignores]
+# ComfyUI's own modules, there whenever it loads the node. Any other import
+# that is not declared would fail on a user's machine.
+DEP001 = ["comfy", "comfy_api", "folder_paths"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+warn_unreachable = true
+files = ["src", "tests"]
+# The repository root is a package too, for ComfyUI, and its directory name is
+# no valid module name. Modules are named from `src` instead, as in pytest.
+mypy_path = ["src", "tests/unit"]
+explicit_package_bases = true
+
+[[tool.mypy.overrides]]
+# ComfyUI is not on PyPI, so its modules are untyped here.
+module = ["comfy.*", "comfy_api.*", "folder_paths"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# The node classes extend ComfyUI's, which mypy sees as `Any`.
+module = "auto_lora.node"
+disallow_subclassing_any = false
 
 [tool.ruff]
 line-length = 100
@@ -51,4 +87,7 @@ ignore = [
 [tool.pytest.ini_options]
 testpaths = ["tests/unit"]
 pythonpath = ["src"]
-addopts = "--import-mode=importlib"
+addopts = ["--import-mode=importlib", "--strict-config", "--strict-markers"]
+# Renovate merges updates that pass, so a deprecation has to fail. A warning
+# judged harmless gets a narrow `ignore::` entry here, with the reason.
+filterwarnings = ["error"]
