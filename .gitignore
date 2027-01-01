@@ -10,9 +10,12 @@ __pycache__/
 .venv/
 .pytest_cache/
 .ruff_cache/
+.mypy_cache/
 
 # Env
 .env
+.env.*
+!.env.example
 
 .DS_Store
 dist/
