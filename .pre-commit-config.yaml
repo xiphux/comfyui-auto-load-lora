@@ -1,0 +1,46 @@
+# Commit hooks, run by prek. Install them once per clone: `uv run prek install`.
+# CI runs this file too, over every file.
+repos:
+  # Secrets first: a later commit can't undo a leaked one. Scans only what is
+  # staged, and refuses the commit without gitleaks. In CI nothing is staged,
+  # and a step of its own scans the history.
+  # A false positive gets a trailing `gitleaks:allow` comment on its line.
+  - repo: local
+    hooks:
+      - id: gitleaks
+        name: gitleaks (staged)
+        language: system
+        entry: >-
+          bash -c 'if command -v gitleaks >/dev/null 2>&1; then
+          exec gitleaks git --pre-commit --staged --redact --no-banner --verbose --log-level warn;
+          elif [ -z "${CI:-}" ]; then
+          echo "error: gitleaks is not installed, so staged changes cannot be scanned for secrets (https://github.com/gitleaks/gitleaks#installing)" >&2;
+          exit 1;
+          fi'
+        pass_filenames: false
+        always_run: true
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-toml
+      - id: check-added-large-files
+
+  # From the project's environment, so that uv.lock holds the only ruff version.
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        language: system
+        entry: uv run --frozen ruff check --fix --force-exclude
+        types_or: [python, pyi]
+        require_serial: true
+      - id: ruff-format
+        name: ruff format
+        language: system
+        entry: uv run --frozen ruff format --force-exclude
+        types_or: [python, pyi]
+        require_serial: true
